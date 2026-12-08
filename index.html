@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071b16">
+  <meta name="description" content="送给 Andy 大王的一棵星光圣诞树和三份圣诞礼物。">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Christmas for Andy</title>
+</head>
+<body>
+  <main class="card">
+    <header class="greeting">
+      <p class="recipient">To Andy 大王</p>
+      <h1 lang="en">Merry Christmas</h1>
+      <p class="message">属于你的圣诞星河</p>
+    </header>
+
+    <div id="stage" class="stage" aria-hidden="true">
+      <canvas id="fallback"></canvas>
+    </div>
+    <p class="scene-hint">拖动星树旋转</p>
+
+    <section class="deck" aria-label="圣诞礼盒与场景控制">
+      <div class="gifts" aria-label="三份圣诞礼物" role="group">
+        <button class="gift" data-gift="0">
+          <span class="parcel" aria-hidden="true"><i></i></span>
+          <span>祝福</span><span class="opened">已开启</span>
+        </button>
+        <button class="gift" data-gift="1">
+          <span class="parcel" aria-hidden="true"><i></i></span>
+          <span>好运</span><span class="opened">已开启</span>
+        </button>
+        <button class="gift" data-gift="2">
+          <span class="parcel" aria-hidden="true"><i></i></span>
+          <span>友谊</span><span class="opened">已开启</span>
+        </button>
+      </div>
+      <p id="status" class="status" role="status">点击礼盒，发现你的专属惊喜</p>
+      <div class="controls" role="group" aria-label="场景控制">
+        <button id="toggle">散开星河</button>
+        <button id="music">播放音乐</button>
+        <button id="camera">开启手势</button>
+      </div>
+    </section>
+    <video id="video" aria-hidden="true" playsinline muted hidden></video>
+    <noscript><p class="noscript">请启用 JavaScript 来点亮星树和打开礼盒。</p></noscript>
+  </main>
+
+  <dialog id="welcome" aria-labelledby="welcome-title" aria-describedby="welcome-copy">
+    <span class="dialog-star" aria-hidden="true">✦</span>
+    <h2 id="welcome-title">Andy 大王，圣诞快乐！</h2>
+    <p id="welcome-copy">有一片星河，专门为你点亮。<br>准备好拆开三份圣诞惊喜了吗？</p>
+    <button id="start" class="primary" autofocus>开启圣诞惊喜</button>
+    <button id="quiet-start" class="quiet">安静观赏</button>
+  </dialog>
+  <dialog id="letter" aria-labelledby="giftTitle" aria-describedby="giftText">
+    <span class="dialog-star" aria-hidden="true">✦</span>
+    <h2 id="giftTitle"></h2>
+    <p id="giftText"></p>
+    <p class="signature" lang="en">— stone stone stone</p>
+    <button id="close" class="primary" autofocus>收下这份礼物</button>
+  </dialog>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
