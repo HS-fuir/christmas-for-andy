@@ -66,19 +66,23 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
   let phase='intro', since=0, startTime=0, request, previous=-1;
   let renderScene, fallback=false, targets, onMaskChange, pointPitch;
   let detector, stream, scanId, generation=0, cameraState='off', blocked=false;
-  let armed=true, openSince=null, closedSince=null;
+  let armed=true, openSince=null, closedSince=null, togetherSince=null;
   const ready=()=>phase==='tree'||phase==='galaxy';
   const canSense=()=>phase!=='gather'&&phase!=='final';
   function controls(){
     $('skip').hidden=phase!=='intro';
     $('replay').hidden=phase==='intro';
-    $('dock').setAttribute('aria-hidden',String(!ready()));
-    $('dock').inert=!ready();
-    action.disabled=!ready();
-    if(ready())action.querySelector('span').textContent=phase==='galaxy'?'汇聚成树':'散开星河';
+    const actionable=ready()||phase==='final';
+    $('dock').setAttribute('aria-hidden',String(!actionable));
+    $('dock').inert=!actionable;
+    action.disabled=!actionable;
+    if(actionable){
+      action.querySelector('span').textContent=phase==='final'?'一定要天天开心喔！':phase==='galaxy'?'汇聚成树':'散开星河';
+    }
   }
   function enter(next,time=now()){
     phase=next;since=time;
+    openSince=closedSince=togetherSince=null;
     if(next==='intro')startTime=time;
     if(next==='gather')stopCamera();
     $('words').textContent=next==='final'?message.join('\n'):'';
@@ -90,7 +94,12 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
     openSince=closedSince=null;
     enter(phase==='tree'?'scatter':fromPalm?'gather':'return');
   }
-  action.onclick=()=>advance(false);
+  action.onclick=()=>{
+    if(phase!=='final')return advance(false);
+    // Reverse the writing and spiral motions without replaying the intro.
+    enter('home');
+    startCamera();
+  };
   $('skip').onclick=()=>{
     startTime=now()-18;
     enter('tree');
@@ -127,16 +136,36 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
       if(straight>.84 && d(i,0)>d(i-2,0)+palm*.19) extended++;
     }
     if(extended<=2) return 'closed';
-    if(extended===4 && d(8,20)>palm*1.08 && d(4,9)>palm*.70) return 'open';
+    if(extended===4){
+      // Project tip spacing across the palm to ignore finger length and hand rotation.
+      const dx=(points[9].x-points[0].x)*aspect, dy=points[9].y-points[0].y;
+      const axis=Math.hypot(dx,dy);
+      if(axis<.045)return 'unknown';
+      const gap=(a,b)=>Math.abs((points[a].x-points[b].x)*aspect*dy-(points[a].y-points[b].y)*dx)/axis;
+      const width=gap(5,17);
+      if(width<palm*.65)return 'unknown';
+      const span=gap(8,20)/width;
+      const widest=Math.max(gap(8,12),gap(12,16),gap(16,20))/width;
+      if(span<1.14 && widest<.50)return 'together';
+      if(span>1.22 && d(4,9)>palm*.70)return 'open';
+    }
     return 'unknown';
   }
   function observe(shape, ms) {
-    if(!ready() && phase!=='scatter' && phase!=='return') {openSince=closedSince=null;return;}
+    if(!canSense() || phase==='intro')return;
+    if(phase==='galaxy' && shape==='together'){
+      togetherSince ??= ms;
+      if(ms-togetherSince>=420){
+        armed=false;
+        enter('return');
+        return;
+      }
+    }else togetherSince=null;
     if(ready() && shape==='open' && armed) {
       openSince ??= ms;
-      if(ms-openSince>=260) advance(true);
+      if(ms-openSince>=260){advance(true);return;}
     } else openSince=null;
-    if(!armed && (shape==='closed'||shape==='absent')) {
+    if(!armed && (shape==='closed'||shape==='absent'||shape==='together')) {
       closedSince ??= ms;
       if(ms-closedSince>=(shape==='absent'?700:240)) {
         armed=true;closedSince=null;
@@ -148,7 +177,7 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
     if(stream) stream.getTracks().forEach(track=>track.stop());
     video.srcObject=null; stream=null;
     detector?.close(); detector=null;
-    cameraState='off';armed=true;openSince=closedSince=null;
+    cameraState='off';armed=true;openSince=closedSince=togetherSince=null;
   }
   async function initDetector(token) {
     const version='@mediapipe/tasks-vision@0.10.22-rc.20250304';
@@ -235,7 +264,7 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
     m.fillStyle='#f7cf86';m.font='italic '+sign+'px '+family;m.textAlign='right';
     m.fillText(message[2],Math.min(w*.90,w*.5+maxWidth*size/212),sy);
     const light=m.getImageData(0,0,w,h).data, points=[];
-    pointPitch=Math.max(1.05,size/26);
+    pointPitch=Math.max(1.10,size/23.5);
     const step=pointPitch;
     // Staggered sampling protects thin strokes without filling every pixel.
     for(let row=0;row*step<h;row++){
@@ -281,7 +310,7 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
       const py=(1-f)*scale*(p.y-.54+.025*Math.cos(angle))+f*y;
       ctx.fillStyle=p.seed<.4&&g<.75?'#96c5ff':'#ffe2ad';
       ctx.globalAlpha=(.36+.62*shine)*((i-700>=n)?1-g:1);
-      const d=(1-g)*(1+2*p.seed)+g*pointPitch*(.56+.36*p.seed);
+      const d=(1-g)*(1+2*p.seed)+g*pointPitch*(.47+.29*p.seed);
       ctx.fillRect(w*.5+(1-g)*px+g*targets[index]*w*.5-d*.5,h*.5+(1-g)*(py-h*.05)-g*targets[index+1]*h*.5-d*.5,d,d);
     }
     ctx.restore();
@@ -302,10 +331,14 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
     const elapsed=Math.max(0,time-startTime);
     if(phase==='intro' && elapsed>=(fallback?5:10.5))return enter('tree',time);
     if(phase==='scatter' && age>=span)return enter('galaxy',time);
-    if(phase==='return' && age>=span)return enter('tree',time);
+    const homeTime=reduced?1:5.1;
+    if((phase==='return' && age>=span)||(phase==='home' && age>=homeTime))return enter('tree',time);
     if(phase==='gather' && age>=writing)return enter('final',time);
-    const scatter=phase==='scatter'?unit(age/span):phase==='return'?1-unit(age/span):phase==='intro'||phase==='tree'?0:1;
-    const gather=phase==='gather'?unit(age/writing):phase==='final'?1:0;
+    const home=unit(age/homeTime);
+    const scatter=phase==='home'?1-unit((home-.28)/.72):
+      phase==='scatter'?unit(age/span):phase==='return'?1-unit(age/span):phase==='intro'||phase==='tree'?0:1;
+    const gather=phase==='home'?1-unit(home/.59):
+      phase==='gather'?unit(age/writing):phase==='final'?1:0;
     request=requestAnimationFrame(tick);
     const idle=ready()||phase==='final';
     if(previous>=0 && ms-previous<(idle?(reduced?90:32):20))return;
@@ -1787,8 +1820,8 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
     for(let i=0;i<starCount;i++){
       const j=order[i]*2;
       if(i*2<targets.length){
-        destinations[j]=targets[i*2]+(random()-.5)*.55*pointPitch/ink.width;
-        destinations[j+1]=targets[i*2+1]+(random()-.5)*.55*pointPitch/ink.height;
+        destinations[j]=targets[i*2]+(random()-.5)*.32*pointPitch/ink.width;
+        destinations[j+1]=targets[i*2+1]+(random()-.5)*.32*pointPitch/ink.height;
       } else {
         destinations[j]=2+random();
         destinations[j+1]=random();
@@ -1851,7 +1884,7 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
         vec2 drift=vec2(.006+.011*seed,.01+.018*hash);
         dest=(fract(glyph+clock*drift)-.5)*vec2(2.14*aspect,2.14);
       }else{
-        dest+=vec2(sin(clock*1.8+seed*96.),cos(clock*1.6+hash*87.))*.20*pitch/resolution.y;
+        dest+=vec2(sin(clock*1.8+seed*96.),cos(clock*1.6+hash*87.))*.13*pitch/resolution.y;
       }
       pos=mix(rotate(pos,wind*(.55+seed)),dest,g);
       pos+=wind*vec2(sin(seed*6.283),cos(seed*6.283))*.12;
@@ -1872,8 +1905,8 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
       float twinkle=.58+.42*sin(clock*(1.5+hash*2.)+seed*327.);
       vec3 warm=mix(vec3(1.,.42,.075),vec3(1.,.93,.66),.32+.68*hash);
       float hot=pow(twinkle,8.)*step(.94,seed);
-      vec3 endColor=warm*(.38+1.85*twinkle+hot*4.);
-      float endSize=pitch*(1.34+.65*seed+hot*.8);
+      vec3 endColor=warm*(.49+2.02*twinkle+hot*3.);
+      float endSize=pitch*(1.09+.46*seed+hot*.48);
       if(sky){
         float visible=step(.94,hash);
         float edge=smoothstep(.25,.87,abs(dest.y));
