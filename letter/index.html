@@ -108,6 +108,12 @@ h1{font:italic 400 min(8.2vw,17vh)/1.2 Georgia,"Times New Roman",serif;letter-sp
   const skip = byId('skip'), replay = byId('replay'), music = byId('music'), bgm = byId('bgm');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let start, frame, lastFrame = -Infinity, silent = true, showing = false, staticOnly = false;
+  function redraw() {
+    if (staticOnly) return;
+    cancelAnimationFrame(frame);
+    lastFrame = -Infinity;
+    frame = requestAnimationFrame(animate);
+  }
   const elapsed = () => (performance.now() - start) / 1000;
   function reveal(value) {
     showing = value;
@@ -121,6 +127,8 @@ h1{font:italic 400 min(8.2vw,17vh)/1.2 Georgia,"Times New Roman",serif;letter-sp
     letter.querySelector('article').scrollTop = 0;
   };
   byId('close').onclick = () => letter.close();
+  letter.onclose = redraw;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) redraw(); });
   letter.onclick = event => { if(event.target === letter) letter.close(); };
   function volume(enabled) {
     silent = !enabled;
@@ -144,11 +152,11 @@ h1{font:italic 400 min(8.2vw,17vh)/1.2 Georgia,"Times New Roman",serif;letter-sp
   skip.onclick = () => {
     start = performance.now() - 18000;
     reveal(true);
-    lastFrame = -Infinity;
+    redraw();
   };
   replay.onclick = () => {
     start = performance.now();
-    lastFrame = -Infinity;
+    redraw();
     reveal(false);
     if(!silent) playAudio(0);
     else { bgm.pause(); bgm.currentTime = 0; }
@@ -165,15 +173,16 @@ h1{font:italic 400 min(8.2vw,17vh)/1.2 Georgia,"Times New Roman",serif;letter-sp
   const canvas = byId('gl');
   canvas.addEventListener('webglcontextlost',poster);
   function animate(now) {
-    if(staticOnly) return;
-    frame = requestAnimationFrame(animate);
+    if(staticOnly || document.hidden || letter.open) return;
     const seconds = Math.max(0,elapsed());
     if(!showing && seconds >= 13.25) reveal(true);
-    if(document.hidden || letter.open || now - lastFrame < (seconds < 18 ? 30 : 48)) return;
-    if(reduced && seconds > 18 && lastFrame >= start + 18000) return;
+    if(seconds < 18) {
+      frame = requestAnimationFrame(animate);
+      if(now - lastFrame < 30) return;
+    }
     lastFrame = now;
     try {
-      renderScene(seconds <= 18 ? seconds : 18 + (seconds - 18) * .43);
+      renderScene(Math.min(seconds,18));
     } catch(error) { console.warn(error); poster(); }
   }
   let renderScene;
@@ -187,11 +196,13 @@ h1{font:italic 400 min(8.2vw,17vh)/1.2 Georgia,"Times New Roman",serif;letter-sp
   // Adapt the supplied particle sequence to the screen and hold its final composition.
   const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: false, alpha: false });
   if (!gl) throw Error('WebGL 2 unavailable');
-  const light = matchMedia('(pointer:coarse)').matches || innerWidth < 850 || navigator.hardwareConcurrency <= 4;
+  const gpuInfo = gl.getExtension('WEBGL_debug_renderer_info');
+  const software = gpuInfo && /swiftshader|llvmpipe|software renderer|basic render driver/i.test(gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL));
+  const light = software || matchMedia('(pointer:coarse)').matches || innerWidth < 850 || navigator.hardwareConcurrency <= 4;
   const density = light ? .25 : .75;
   let W, H, SW, SH;
   function measure(){
-    const scale = Math.min(devicePixelRatio, Math.sqrt((light ? 890000 : 2030000)/(innerWidth*innerHeight)), 2560/Math.max(innerWidth,innerHeight));
+    const scale = Math.min(devicePixelRatio, Math.sqrt((software ? 410000 : light ? 890000 : 2030000)/(innerWidth*innerHeight)), 2560/Math.max(innerWidth,innerHeight));
     canvas.width = W = Math.max(4, Math.round(innerWidth*scale));
     canvas.height = H = Math.max(4, Math.round(innerHeight*scale));
     SW = Math.round(W * 1.25); SH = Math.round(H * 1.25);
@@ -277,7 +288,7 @@ h1{font:italic 400 min(8.2vw,17vh)/1.2 Georgia,"Times New Roman",serif;letter-sp
     allocate(sceneFBO,SW,SH);
     for(const b of [bloomA,bloomB]) allocate(b,W>>1,H>>1);
     for(const b of [bloomC,bloomD,flareA,flareB]) allocate(b,W>>2,H>>2);
-    lastFrame = -Infinity;
+    redraw();
   });
   const quadVAO = gl.createVertexArray();
   gl.bindVertexArray(quadVAO);
