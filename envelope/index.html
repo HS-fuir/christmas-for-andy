@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>一封圣诞来信</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 36%,#204840,#092724 54%,#031312) fixed;color:#fae3b3;font-family:Georgia,"Songti SC",SimSun,serif}
+main{display:grid;place-items:center;min-height:100vh;min-height:100svh;padding:32px 0}
+#sky{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+i{position:absolute;background:#ffefcf;border-radius:100%;animation:fall linear infinite}
+@keyframes fall{from{transform:translateY(-8vh)}to{transform:translateY(108vh)}}
+details{text-align:center;width:min(88vw,510px);position:relative}
+summary{cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+b{display:block;font:italic clamp(36px,9vw,56px) Georgia,serif;margin-bottom:30px}
+.env{display:block;position:relative;aspect-ratio:1.62;background:linear-gradient(155deg,#881f29,#510b19);box-shadow:0 24px 45px #0007;perspective:950px;border-radius:7px}
+.env:before,.env:after{content:"";position:absolute;inset:0;border-radius:6px}
+.env:before{background:linear-gradient(135deg,#ae3035,#741424);clip-path:polygon(0 0,50% 58%,100% 0,100% 100%,0 100%)}
+.fold{position:absolute;inset:0;background:linear-gradient(#bf4142,#861425);clip-path:polygon(0 100%,50% 40%,100% 100%);border-radius:6px}
+.env:after{background:linear-gradient(168deg,#cb4946,#901829 59%,#f3c37c 60%);clip-path:polygon(0 0,100% 0,50% 61%);transform-origin:top;transition:transform .55s}
+.seal{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:17%;aspect-ratio:1;display:grid;place-items:center;background:linear-gradient(130deg,#bd8040,#ffdf97,#be873c);color:#87421b;border-radius:49% 45% 52% 46%;font:clamp(30px,9vw,48px) Georgia;box-shadow:0 4px 8px #3008,inset 0 0 0 4px #ecc279,inset 0 0 0 6px #bc813a;z-index:1}
+small{display:block;margin:30px auto;font-size:15px;letter-spacing:.25em}
+[open] summary{pointer-events:none;position:absolute;top:50%;width:100%;transform:translateY(-50%)}
+[open] .env:after{transform:rotateX(175deg)}
+[open] b,[open] small,[open] .seal{display:none}
+article{position:relative;background:linear-gradient(125deg,#fff9eb,#f4e6c8);color:#432d26;padding:32px clamp(25px,6vw,46px);text-align:left;line-height:1.88;font-size:clamp(16px,3.9vw,18px);border-radius:5px;outline:1px solid #b68e4f77;outline-offset:-10px;box-shadow:0 16px 50px #0006;animation:lift .85s both}
+@keyframes lift{0%,25%{opacity:0;transform:translateY(14%) scale(.8)}100%{opacity:1;transform:none}}
+h1{color:#892131;font:italic 34px Georgia;margin:0}
+button{float:right;color:#795638;background:none;border:none;padding:10px;cursor:pointer}
+a{display:block;text-align:center;text-decoration:none;background:#8c2030;color:#fff3ce;border-radius:4px;padding:9px 12px;margin:24px auto 5px;width:fit-content;min-width:190px}
+a:hover{background:#691623}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}#sky{display:none}}
+</style>
+<div id="sky" aria-hidden="true"></div>
+<main><details>
+<summary aria-label="拆开圣诞来信"><b>To Andy</b><span class="env"><span class="fold"></span><span class="seal">❄</span></span><small>✧　轻触拆信　✧</small></summary>
+<article>
+<button type="button">收起信件</button><h1>To Andy</h1>
+<p>没错，还是那个最任性之人。</p>
+<p>这次又给你准备了一个我觉得更精致的圣诞树，然后呢就是我觉得是谁送的也不用太在意，有这个礼物了就很好了。（害不知道该肿么说，就是想要低调亿点点，咳）</p>
+<p>那就闲言少叙，请欣赏你的圣诞节礼物叭！</p>
+<a href="https://hs-fuir.github.io/christmas-for-andy/letter/?v=75341bd">打开圣诞礼物　→</a>
+</article></details></main>
+<script>
+const note=document.querySelector('details');
+document.querySelector('button').onclick=()=>{note.open=false;note.querySelector('summary').focus()};
+for(let n=0;n<84;n++){
+ const snow=document.createElement('i'), size=1+Math.random()*3;
+ Object.assign(snow.style,{left:Math.random()*100+'%',width:size+'px',height:size+'px',opacity:.2+Math.random()*.6,animationDelay:-Math.random()*19+'s',animationDuration:9+Math.random()*10+'s'});
+ document.getElementById('sky').append(snow)
+}
+</script>
+</html>
