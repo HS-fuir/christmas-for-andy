@@ -129,25 +129,25 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
     if(!points) return 'absent';
     const d=(a,b)=>Math.hypot((points[a].x-points[b].x)*aspect,points[a].y-points[b].y);
     const palm=d(5,17);
-    if(palm<.045) return 'unknown';
+    if(palm<.034) return 'unknown';
     let extended=0;
     for(const i of [8,12,16,20]){
       const straight=d(i,i-3)/(d(i,i-1)+d(i-1,i-2)+d(i-2,i-3)+.00001);
-      if(straight>.84 && d(i,0)>d(i-2,0)+palm*.19) extended++;
+      if(straight>.78 && d(i,0)>d(i-2,0)+palm*.13) extended++;
     }
     if(extended<=2) return 'closed';
-    if(extended===4){
+    if(extended>=3){
       // Project tip spacing across the palm to ignore finger length and hand rotation.
       const dx=(points[9].x-points[0].x)*aspect, dy=points[9].y-points[0].y;
       const axis=Math.hypot(dx,dy);
-      if(axis<.045)return 'unknown';
+      if(axis<.034)return 'unknown';
       const gap=(a,b)=>Math.abs((points[a].x-points[b].x)*aspect*dy-(points[a].y-points[b].y)*dx)/axis;
       const width=gap(5,17);
-      if(width<palm*.65)return 'unknown';
+      if(width<palm*.56)return 'unknown';
       const span=gap(8,20)/width;
       const widest=Math.max(gap(8,12),gap(12,16),gap(16,20))/width;
-      if(span<1.14 && widest<.50)return 'together';
-      if(span>1.22 && d(4,9)>palm*.70)return 'open';
+      if(span<1.15 && widest<.52)return 'together';
+      if(span>1.18 && (extended===4 || d(4,9)>palm*.53))return 'open';
     }
     return 'unknown';
   }
@@ -155,7 +155,7 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
     if(!canSense() || phase==='intro')return;
     if(phase==='galaxy' && shape==='together'){
       togetherSince ??= ms;
-      if(ms-togetherSince>=420){
+      if(ms-togetherSince>=310){
         armed=false;
         enter('return');
         return;
@@ -163,77 +163,85 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
     }else togetherSince=null;
     if(ready() && shape==='open' && armed) {
       openSince ??= ms;
-      if(ms-openSince>=260){advance(true);return;}
+      if(ms-openSince>=175){advance(true);return;}
     } else openSince=null;
     if(!armed && (shape==='closed'||shape==='absent'||shape==='together')) {
       closedSince ??= ms;
-      if(ms-closedSince>=(shape==='absent'?700:240)) {
+      if(ms-closedSince>=(shape==='absent'?520:155)) {
         armed=true;closedSince=null;
       }
     } else closedSince=null;
   }
+  let retryTimer;
   function stopCamera() {
+    clearTimeout(retryTimer);
     generation++; clearTimeout(scanId);
     if(stream) stream.getTracks().forEach(track=>track.stop());
     video.srcObject=null; stream=null;
-    detector?.close(); detector=null;
+    try{detector?.close();}catch{} detector=null;
     cameraState='off';armed=true;openSince=closedSince=togetherSince=null;
   }
-  async function initDetector(token) {
-    const version='@mediapipe/tasks-vision@0.10.22-rc.20250304';
-    for (const cdn of ['https://fastly.jsdelivr.net/npm/','https://unpkg.com/']) {
-      if(token!==generation) return;
-      try {
-        const base=cdn+version;
-        const {HandLandmarker,FilesetResolver}=await import(base+'/vision_bundle.mjs');
-        const files=await FilesetResolver.forVisionTasks(base+'/wasm');
-        if(token!==generation) return;
-        const instance=await HandLandmarker.createFromOptions(files,{
-          runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.55,minHandPresenceConfidence:.55,
-          baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'CPU'}
-        });
-        if(token!==generation){instance.close();return;}
-        return instance;
-      } catch(err) {console.warn('Hand detection',err);}
-    }
-    throw Error('model');
+  async function initDetector(token,attempt) {
+    const base=new URL('./vision/',document.baseURI).href;
+    const suffix=attempt?'?retry='+token:'';
+    const {HandLandmarker,FilesetResolver}=await import(base+'vision_bundle.mjs'+suffix);
+    if(token!==generation)return;
+    const files=await FilesetResolver.forVisionTasks(base+'wasm');
+    if(token!==generation)return;
+    const instance=await HandLandmarker.createFromOptions(files,{
+      runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.42,
+      minHandPresenceConfidence:.42,minTrackingConfidence:.42,
+      baseOptions:{modelAssetPath:base+'hand_landmarker.task'+suffix,delegate:'CPU'}
+    });
+    if(token!==generation){instance.close();return;}
+    return instance;
   }
-  async function startCamera(){
+  async function startCamera(attempt=0){
     if(cameraState!=='off'||blocked||document.hidden||!canSense()||!navigator.mediaDevices?.getUserMedia)return;
+    clearTimeout(retryTimer);
     const token=++generation;
     cameraState='loading';
     let timeout;
+    function recover(err){
+      if(token!==generation)return;
+      blocked=['NotAllowedError','NotFoundError','SecurityError'].includes(err?.name);
+      stopCamera();
+      if(!blocked && attempt<3 && !document.hidden && canSense()){
+        retryTimer=setTimeout(()=>startCamera(attempt+1),[1200,2800,6000][attempt]);
+      }
+    }
     try{
       const input=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},height:{ideal:360},frameRate:{ideal:15}},audio:false});
       if(token!==generation){input.getTracks().forEach(track=>track.stop());return;}
       stream=input;
-      timeout=setTimeout(()=>{if(token===generation)stopCamera();},45000);
+      timeout=setTimeout(recover,45000);
       input.getVideoTracks()[0].onended=()=>{if(token===generation) stopCamera();};
       video.srcObject=input;video.muted=true;
       await video.play();
       if(token!==generation)return;
-      const model=await initDetector(token);
+      const model=await initDetector(token,attempt);
       if(token!==generation || !model)return;
       detector=model;cameraState='on';
-      let lastVideo=-1;
+      let lastVideo=-1,lastFrame=performance.now(),goodFrames=0;
       function scan(){
         if(token!==generation)return;
         try{
-          if((ready() || (!armed && canSense())) && video.readyState>=2 && video.videoWidth && video.currentTime!==lastVideo) {
+          const active=ready() || (!armed && canSense());
+          const stamp=performance.now();
+          if(!active)lastFrame=stamp;
+          else if(video.readyState>=2 && video.videoWidth && video.currentTime!==lastVideo) {
             lastVideo=video.currentTime;
-            const stamp=performance.now();
+            lastFrame=stamp;
             const hand=detector.detectForVideo(video,stamp).landmarks[0];
+            if(++goodFrames>=60)attempt=0;
             observe(handShape(hand,video.videoWidth/video.videoHeight),stamp);
-          }
-          if(token===generation)scanId=setTimeout(scan,85);
-        }catch(e){stopCamera();}
+          }else if(stamp-lastFrame>6500){recover();return;}
+          if(token===generation)scanId=setTimeout(scan,66);
+        }catch(e){recover(e);}
       }
       scan();
     }catch(err){
-      if(token===generation){
-        blocked=err.name==='NotAllowedError'||err.name==='NotFoundError';
-        stopCamera();
-      }
+      recover(err);
     }finally{clearTimeout(timeout);}
   }
   window.addEventListener('pagehide',stopCamera);
